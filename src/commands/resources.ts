@@ -13,6 +13,11 @@ function printResult(data: unknown, json: boolean, columns?: string[]) {
   console.log(formatOutput(data, json, columns))
 }
 
+function logSuccess(message: string, json = false) {
+  if (!json)
+    clack.log.success(message)
+}
+
 function formatValidationError(item: ValidationErrorItem): string {
   const path = Array.isArray(item.path) ? item.path.filter(Boolean).join('.') : ''
   return path ? `${path}: ${item.message}` : item.message
@@ -142,7 +147,7 @@ export async function createCustomer(options: {
     const displayName = body.type === 'business'
       ? (body.legal_name || '—')
       : [body.first_name, body.last_name].filter(Boolean).join(' ').trim() || '—'
-    clack.log.success(`Created customer ${customer.id} (${body.type}, ${displayName})`)
+    logSuccess(`Created customer ${customer.id} (${body.type}, ${displayName})`, options.json)
     if (options.json)
       console.log(formatOutput(customer, true))
   }
@@ -191,7 +196,7 @@ export async function updateCustomer(
       exitWithError('Provide at least one field to update (e.g. --name, --email)', 1, options.json)
     }
     const customer = await apiPut<Record<string, any>>(ctx, `${instancePath(ctx)}/customers/${id}`, body)
-    clack.log.success(`Updated customer ${id}`)
+    logSuccess(`Updated customer ${id}`, options.json)
     if (options.json)
       console.log(formatOutput(customer, true))
     else
@@ -206,7 +211,9 @@ export async function deleteCustomer(id: string, options: { json?: boolean } = {
   try {
     const ctx = resolveContext()
     await apiDelete(ctx, `${instancePath(ctx)}/customers/${id}`)
-    clack.log.success(`Deleted customer ${id}`)
+    logSuccess(`Deleted customer ${id}`, options.json)
+    if (options.json)
+      printResult({ id, deleted: true }, true)
   }
   catch (e) {
     handleApiError(e, options.json)
@@ -287,7 +294,7 @@ export async function createBankAccount(options: {
     if (options.sepaBeneficiaryPostalCode) body.sepa_beneficiary_postal_code = options.sepaBeneficiaryPostalCode
     if (options.sepaBeneficiaryCountry) body.sepa_beneficiary_country = options.sepaBeneficiaryCountry
     const ba = await apiPost<{ id: string, type: string }>(ctx, `${instancePath(ctx)}/customers/${options.customerId}/bank-accounts`, body)
-    clack.log.success(`Created bank account ${ba.id} (${ba.type})`)
+    logSuccess(`Created bank account ${ba.id} (${ba.type})`, options.json)
     if (options.json)
       console.log(formatOutput(ba, true))
   }
@@ -300,7 +307,9 @@ export async function deleteBankAccount(id: string, options: { customerId: strin
   try {
     const ctx = resolveContext()
     await apiDelete(ctx, `${instancePath(ctx)}/customers/${options.customerId}/bank-accounts/${id}`)
-    clack.log.success(`Deleted bank account ${id}`)
+    logSuccess(`Deleted bank account ${id}`, options.json)
+    if (options.json)
+      printResult({ id, deleted: true }, true)
   }
   catch (e) {
     handleApiError(e, options.json)
@@ -351,7 +360,7 @@ export async function createBlockchainWallet(options: {
     if (options.signatureTxHash !== undefined) body.signature_tx_hash = options.signatureTxHash
     if (options.isAccountAbstraction !== undefined) body.is_account_abstraction = options.isAccountAbstraction
     const wallet = await apiPost<{ id: string, network: string }>(ctx, `${instancePath(ctx)}/customers/${options.customerId}/blockchain-wallets`, body)
-    clack.log.success(`Created blockchain wallet ${wallet.id} (${wallet.network})`)
+    logSuccess(`Created blockchain wallet ${wallet.id} (${wallet.network})`, options.json)
     if (options.json)
       console.log(formatOutput(wallet, true))
   }
@@ -364,7 +373,9 @@ export async function deleteBlockchainWallet(id: string, options: { customerId: 
   try {
     const ctx = resolveContext()
     await apiDelete(ctx, `${instancePath(ctx)}/customers/${options.customerId}/blockchain-wallets/${id}`)
-    clack.log.success(`Deleted blockchain wallet ${id}`)
+    logSuccess(`Deleted blockchain wallet ${id}`, options.json)
+    if (options.json)
+      printResult({ id, deleted: true }, true)
   }
   catch (e) {
     handleApiError(e, options.json)
@@ -426,7 +437,7 @@ export async function createPayout(options: { quoteId: string, network?: string,
       sender_wallet_address: options.senderWalletAddress,
     }
     const payout = await apiPost<{ id: string, status: string }>(ctx, `${instancePath(ctx)}/payouts/${network}`, body)
-    clack.log.success(`Created payout ${payout.id} (${payout.status})`)
+    logSuccess(`Created payout ${payout.id} (${payout.status})`, options.json)
     if (options.json)
       console.log(formatOutput(payout, true))
   }
@@ -478,7 +489,7 @@ export async function createPayin(options: { payinQuoteId: string, network?: str
       external_id: options.externalId ?? null,
     }
     const payin = await apiPost<{ id: string, status: string }>(ctx, `${instancePath(ctx)}/payins/${network}`, body)
-    clack.log.success(`Created payin ${payin.id} (${payin.status})`)
+    logSuccess(`Created payin ${payin.id} (${payin.status})`, options.json)
     if (options.json)
       console.log(formatOutput(payin, true))
   }
@@ -498,7 +509,7 @@ export async function createPayinQuote(options: { blockchainWalletId: string, pa
       currency: options.currency ?? 'USD',
     }
     const quote = await apiPost<{ id: string, sender_amount: number, receiver_amount: number, payment_method: string, currency: string }>(ctx, `${instancePath(ctx)}/payin-quotes`, body)
-    clack.log.success(`Created payin quote ${quote.id} (${(quote.sender_amount || 0) / 100} ${quote.currency} via ${quote.payment_method})`)
+    logSuccess(`Created payin quote ${quote.id} (${(quote.sender_amount || 0) / 100} ${quote.currency} via ${quote.payment_method})`, options.json)
     if (!options.json)
       clack.log.message(`Next: blindpay payins create --payin-quote-id ${quote.id}`)
     if (options.json)
@@ -528,7 +539,7 @@ export async function createQuote(options: {
     const quote = await apiPost<{ id: string, sender_amount: number, receiver_amount: number, token?: string, currency?: string }>(ctx, `${instancePath(ctx)}/quotes`, body)
     const token = quote.token ?? 'USDC'
     const currency = (quote as any).currency ?? 'USD'
-    clack.log.success(`Created quote ${quote.id} (${(quote.sender_amount || 0) / 100} ${token} -> ${(quote.receiver_amount || 0) / 100} ${currency})`)
+    logSuccess(`Created quote ${quote.id} (${(quote.sender_amount || 0) / 100} ${token} -> ${(quote.receiver_amount || 0) / 100} ${currency})`, options.json)
     if (!options.json)
       clack.log.message(`Next: blindpay payouts create --quote-id ${quote.id}`)
     if (options.json)
@@ -557,7 +568,7 @@ export async function createWebhookEndpoint(options: { url: string, description?
   try {
     const ctx = resolveContext()
     const endpoint = await apiPost<{ id: string, url: string }>(ctx, `${instancePath(ctx)}/webhook-endpoints`, { url: options.url, description: options.description || null })
-    clack.log.success(`Created webhook endpoint ${endpoint.id} -> ${endpoint.url}`)
+    logSuccess(`Created webhook endpoint ${endpoint.id} -> ${endpoint.url}`, options.json)
     if (options.json)
       console.log(formatOutput(endpoint, true))
   }
@@ -570,7 +581,9 @@ export async function deleteWebhookEndpoint(id: string, options: { json?: boolea
   try {
     const ctx = resolveContext()
     await apiDelete(ctx, `${instancePath(ctx)}/webhook-endpoints/${id}`)
-    clack.log.success(`Deleted webhook endpoint ${id}`)
+    logSuccess(`Deleted webhook endpoint ${id}`, options.json)
+    if (options.json)
+      printResult({ id, deleted: true }, true)
   }
   catch (e) {
     handleApiError(e, options.json)
@@ -625,7 +638,7 @@ export async function createPartnerFee(options: {
       stellar_wallet_address: options.stellarWallet ?? null,
     }
     const fee = await apiPost<{ id: string }>(ctx, `${instancePath(ctx)}/partner-fees`, body)
-    clack.log.success(`Created partner fee ${fee.id}`)
+    logSuccess(`Created partner fee ${fee.id}`, options.json)
     if (options.json)
       console.log(formatOutput(fee, true))
   }
@@ -638,7 +651,9 @@ export async function deletePartnerFee(id: string, options: { json?: boolean } =
   try {
     const ctx = resolveContext()
     await apiDelete(ctx, `${instancePath(ctx)}/partner-fees/${id}`)
-    clack.log.success(`Deleted partner fee ${id}`)
+    logSuccess(`Deleted partner fee ${id}`, options.json)
+    if (options.json)
+      printResult({ id, deleted: true }, true)
   }
   catch (e) {
     handleApiError(e, options.json)
@@ -678,7 +693,7 @@ export async function createVirtualAccount(options: {
     if (options.soleProprietorDocType !== undefined) body.sole_proprietor_doc_type = options.soleProprietorDocType
     if (options.soleProprietorDocFile !== undefined) body.sole_proprietor_doc_file = options.soleProprietorDocFile
     const account = await apiPost<{ id: string }>(ctx, `${instancePath(ctx)}/customers/${options.customerId}/virtual-accounts`, body)
-    clack.log.success(`Created virtual account ${account.id}`)
+    logSuccess(`Created virtual account ${account.id}`, options.json)
     if (options.json)
       console.log(formatOutput(account, true))
   }
@@ -714,7 +729,7 @@ export async function updateVirtualAccount(
       blockchain_wallet_id: options.blockchainWalletId,
     }
     await apiPut(ctx, `${instancePath(ctx)}/customers/${options.customerId}/virtual-accounts/${id}`, body)
-    clack.log.success(`Updated virtual account ${id}`)
+    logSuccess(`Updated virtual account ${id}`, options.json)
   }
   catch (e) {
     handleApiError(e, options.json)
@@ -751,7 +766,7 @@ export async function createOfframpWallet(options: {
       `${instancePath(ctx)}/customers/${options.customerId}/bank-accounts/${options.bankAccountId}/offramp-wallets`,
       body,
     )
-    clack.log.success(`Created offramp wallet ${wallet.id} (${wallet.network}) -> ${wallet.address}`)
+    logSuccess(`Created offramp wallet ${wallet.id} (${wallet.network}) -> ${wallet.address}`, options.json)
     if (options.json)
       console.log(formatOutput(wallet, true))
   }
@@ -810,7 +825,7 @@ export async function updateInstance(options: {
       exitWithError('Provide at least one field to update (e.g. --name, --webhook-url)', 1, options.json)
     }
     const instance = await apiPut<Record<string, any>>(ctx, `${instancePath(ctx)}`, body)
-    clack.log.success('Instance updated')
+    logSuccess('Instance updated', options.json)
     printResult(instance, options.json)
   }
   catch (e) {
@@ -822,7 +837,7 @@ export async function migrateInstanceOwnership(options: { userId: string, json: 
   try {
     const ctx = resolveContext()
     const res = await apiPost<{ success: boolean }>(ctx, `${instancePath(ctx)}/ownership`, { user_id: options.userId })
-    clack.log.success('Instance ownership migrated')
+    logSuccess('Instance ownership migrated', options.json)
     if (options.json) console.log(formatOutput(res, true))
   }
   catch (e) {
@@ -875,7 +890,7 @@ export async function createCustomerLimitIncrease(
       supporting_document_file: options.supportingDocumentFile,
     }
     const res = await apiPost<{ id: string }>(ctx, `${instancePath(ctx)}/customers/${customerId}/limit-increase`, body)
-    clack.log.success(`Created limit increase request ${res.id}`)
+    logSuccess(`Created limit increase request ${res.id}`, options.json)
     printResult(res, options.json)
   }
   catch (e) {
@@ -906,7 +921,7 @@ export async function submitCustomerRfi(customerId: string, options: { body: str
   try {
     const ctx = resolveContext()
     const res = await apiPost<{ success: boolean }>(ctx, `${instancePath(ctx)}/customers/${customerId}/rfi`, body!)
-    clack.log.success('RFI response submitted')
+    logSuccess('RFI response submitted', options.json)
     if (options.json) console.log(formatOutput(res, true))
   }
   catch (e) {
@@ -1004,7 +1019,7 @@ export async function createWallet(options: {
     }
     if (options.externalId !== undefined) body.external_id = options.externalId
     const wallet = await apiPost<{ id: string, network: string }>(ctx, `${instancePath(ctx)}/customers/${options.customerId}/wallets`, body)
-    clack.log.success(`Created wallet ${wallet.id} (${wallet.network})`)
+    logSuccess(`Created wallet ${wallet.id} (${wallet.network})`, options.json)
     printResult(wallet, options.json)
   }
   catch (e) {
@@ -1016,7 +1031,9 @@ export async function deleteWallet(id: string, options: { customerId: string, js
   try {
     const ctx = resolveContext()
     await apiDelete(ctx, `${instancePath(ctx)}/customers/${options.customerId}/wallets/${id}`)
-    clack.log.success(`Deleted wallet ${id}`)
+    logSuccess(`Deleted wallet ${id}`, options.json)
+    if (options.json)
+      printResult({ id, deleted: true }, true)
   }
   catch (e) {
     handleApiError(e, options.json ?? false)
@@ -1052,7 +1069,7 @@ export async function createTransfer(options: { transferQuoteId: string, json: b
     const ctx = resolveContext()
     const body = { transfer_quote_id: options.transferQuoteId }
     const transfer = await apiPost<{ id: string }>(ctx, `${instancePath(ctx)}/transfers`, body)
-    clack.log.success(`Created transfer ${transfer.id}`)
+    logSuccess(`Created transfer ${transfer.id}`, options.json)
     printResult(transfer, options.json)
   }
   catch (e) {
@@ -1098,7 +1115,7 @@ export async function createTransferQuote(options: {
     }
     if (options.partnerFeeId !== undefined) body.partner_fee_id = options.partnerFeeId
     const quote = await apiPost<{ id: string }>(ctx, `${instancePath(ctx)}/transfer-quotes`, body)
-    clack.log.success(`Created transfer quote ${quote.id}`)
+    logSuccess(`Created transfer quote ${quote.id}`, options.json)
     printResult(quote, options.json)
   }
   catch (e) {
@@ -1126,7 +1143,7 @@ export async function initiateTos(options: { idempotencyKey: string, customerId?
     if (options.customerId !== undefined) body.customer_id = options.customerId
     if (options.redirectUrl !== undefined) body.redirect_url = options.redirectUrl
     const res = await apiPost<{ url: string }>(ctx, `/v1/e/instances/${ctx.instanceId}/tos`, body)
-    if (!options.json) clack.log.success(`Open this URL to accept the Terms of Service:\n${res.url}`)
+    logSuccess(`Open this URL to accept the Terms of Service:\n${res.url}`, options.json)
     printResult(res, options.json)
   }
   catch (e) {
@@ -1154,7 +1171,7 @@ export async function uploadFile(options: { file: string, bucket: string, instan
       throw new Error(`Upload failed (${res.status}): ${text || res.statusText}`)
     }
     const body = await res.json() as { file_url: string }
-    if (!options.json) clack.log.success(`Uploaded: ${body.file_url}`)
+    logSuccess(`Uploaded: ${body.file_url}`, options.json)
     printResult(body, options.json)
   }
   catch (e) {

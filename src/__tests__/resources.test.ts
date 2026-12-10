@@ -14,12 +14,14 @@ interface FetchCall {
 
 let fetchCalls: FetchCall[] = []
 let consoleLogs: string[] = []
+let stdoutWrites: string[] = []
 let mockResponse: { status: number, body: unknown } = { status: 200, body: {} }
 let tempFiles: string[] = []
 let originalFetch: typeof globalThis.fetch
 let originalExit: typeof process.exit
 let savedEnv: Map<string, string | undefined>
 let consoleSpy: ReturnType<typeof spyOn>
+let stdoutSpy: ReturnType<typeof spyOn>
 
 const ENV_KEYS = ['BLINDPAY_API_KEY', 'BLINDPAY_INSTANCE_ID', 'BLINDPAY_API_URL', 'XDG_CONFIG_HOME']
 
@@ -35,6 +37,11 @@ function setupTestEnv() {
   consoleLogs = []
   consoleSpy = spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
     consoleLogs.push(args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' '))
+  })
+  stdoutWrites = []
+  stdoutSpy = spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    stdoutWrites.push(typeof chunk === 'string' ? chunk : new TextDecoder().decode(chunk))
+    return true
   })
 
   originalFetch = globalThis.fetch
@@ -73,6 +80,7 @@ function setupTestEnv() {
 
 async function teardownTestEnv() {
   consoleSpy.mockRestore()
+  stdoutSpy.mockRestore()
   globalThis.fetch = originalFetch
   ;(process as unknown as { exit: typeof process.exit }).exit = originalExit
   for (const [k, v] of savedEnv) {
@@ -108,6 +116,12 @@ function lastJsonLog(): Record<string, unknown> {
     }
   }
   throw new Error(`no JSON output found in console.log; logs were: ${JSON.stringify(consoleLogs)}`)
+}
+
+// Parses everything written to stdout (console.log and direct writes such as
+// clack's) as one document, so `--json` output that `jq` couldn't read fails.
+function stdoutJson(): unknown {
+  return JSON.parse([...consoleLogs, stdoutWrites.join('')].join('\n'))
 }
 
 const BASE = 'https://api.blindpay.com/v1/instances/in_testInstance'
@@ -146,6 +160,7 @@ describe('Customers', () => {
       country: 'US',
       external_id: null,
     })
+    expect(stdoutJson()).toEqual({ id: 're_new', customer_id: 're_new' })
   })
 
   test('updates only the fields explicitly passed via flags', async () => {
@@ -154,6 +169,7 @@ describe('Customers', () => {
     expect(lastCall().method).toBe('PUT')
     expect(lastCall().url).toBe(`${BASE}/customers/re_xyz`)
     expect(lastCall().body).toEqual({ email: 'new@b.com' })
+    expect(stdoutJson()).toEqual({ id: 're_xyz' })
   })
 
   test('deletes a customer by id', async () => {
@@ -161,6 +177,7 @@ describe('Customers', () => {
     await resources.deleteCustomer('re_xyz', { json: true })
     expect(lastCall().method).toBe('DELETE')
     expect(lastCall().url).toBe(`${BASE}/customers/re_xyz`)
+    expect(stdoutJson()).toEqual({ id: 're_xyz', deleted: true })
   })
 
   test('fetches customer limits', async () => {
@@ -303,6 +320,7 @@ describe('Bank Accounts', () => {
     await resources.deleteBankAccount('ba_1', { customerId: 're_xyz', json: true })
     expect(lastCall().method).toBe('DELETE')
     expect(lastCall().url).toBe(`${BASE}/customers/re_xyz/bank-accounts/ba_1`)
+    expect(stdoutJson()).toEqual({ id: 'ba_1', deleted: true })
   })
 })
 
@@ -350,6 +368,7 @@ describe('Blockchain Wallets', () => {
     await resources.deleteBlockchainWallet('bw_1', { customerId: 're_xyz', json: true })
     expect(lastCall().method).toBe('DELETE')
     expect(lastCall().url).toBe(`${BASE}/customers/re_xyz/blockchain-wallets/bw_1`)
+    expect(stdoutJson()).toEqual({ id: 'bw_1', deleted: true })
   })
 
   test('fetches the sign-message for a customer blockchain wallet', async () => {
@@ -512,6 +531,7 @@ describe('Webhook Endpoints', () => {
     await resources.deleteWebhookEndpoint('we_1', { json: true })
     expect(lastCall().method).toBe('DELETE')
     expect(lastCall().url).toBe(`${BASE}/webhook-endpoints/we_1`)
+    expect(stdoutJson()).toEqual({ id: 'we_1', deleted: true })
   })
 })
 
@@ -552,6 +572,7 @@ describe('Partner Fees', () => {
     await resources.deletePartnerFee('pf_1', { json: true })
     expect(lastCall().method).toBe('DELETE')
     expect(lastCall().url).toBe(`${BASE}/partner-fees/pf_1`)
+    expect(stdoutJson()).toEqual({ id: 'pf_1', deleted: true })
   })
 })
 
@@ -744,6 +765,7 @@ describe('Wallets (custodial)', () => {
     await resources.deleteWallet('bl_1', { customerId: 're_xyz', json: true })
     expect(lastCall().method).toBe('DELETE')
     expect(lastCall().url).toBe(`${BASE}/customers/re_xyz/wallets/bl_1`)
+    expect(stdoutJson()).toEqual({ id: 'bl_1', deleted: true })
   })
 })
 
