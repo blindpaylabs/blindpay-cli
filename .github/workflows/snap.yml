@@ -1,0 +1,70 @@
+name: Snap
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['snap/**', 'package.json', 'src/**', '.github/workflows/snap.yml']
+  push:
+    branches: [main]
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  snap:
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      HAS_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.18
+
+      - run: bun install --frozen-lockfile
+
+      - run: bun run build
+
+      - name: Build snap
+        id: snap
+        uses: snapcore/action-build@v1
+
+      # --dangerous only skips the signature check: the store's sandbox still applies.
+      - name: Install and run snap
+        env:
+          SNAP_FILE: ${{ steps.snap.outputs.snap }}
+        run: |
+          sudo snap install --dangerous "$SNAP_FILE"
+          test "$(blindpay --version)" = "$(node -p "require('./package.json').version")"
+          blindpay config set --api-key invalid --instance-id in_000000000000
+          test -f ~/snap/blindpay/common/blindpay/config.json
+          # Reaches the API: an invalid key must come back as unauthorized.
+          (blindpay payouts list --json 2>&1 || true) | tee /dev/stderr | grep -q unauthorized
+          blindpay config clear
+          test ! -f ~/snap/blindpay/common/blindpay/config.json
+
+      # This runs on every push to main, so skip a version the store already has.
+      - name: Check whether version is already in the Snap Store
+        if: github.event_name == 'push' && env.HAS_STORE_CREDENTIALS == 'true'
+        id: published
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          ARCH=$(dpkg --print-architecture)
+          FOUND=$(curl -s -H 'Snap-Device-Series: 16' 'https://api.snapcraft.io/v2/snaps/info/blindpay?fields=version' \
+            | jq --arg v "$VERSION" --arg a "$ARCH" 'any(."channel-map"[]?; .version == $v and .channel.architecture == $a)')
+          echo "value=$FOUND" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to the Snap Store
+        if: steps.published.outputs.value == 'false'
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.snap.outputs.snap }}
+          release: stable
