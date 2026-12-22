@@ -18,12 +18,13 @@ jobs:
       matrix:
         runner: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    env:
-      HAS_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS != '' }}
     steps:
-      - uses: actions/checkout@v5
+      # Pinned by commit: what runs here ends up on users' machines.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.2.18
 
@@ -33,38 +34,69 @@ jobs:
 
       - name: Build snap
         id: snap
-        uses: snapcore/action-build@v1
+        uses: snapcore/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1.3.0
 
       # --dangerous only skips the signature check: the store's sandbox still applies.
       - name: Install and run snap
         env:
           SNAP_FILE: ${{ steps.snap.outputs.snap }}
         run: |
+          CONFIG=~/snap/blindpay/common/blindpay/config.json
           sudo snap install --dangerous "$SNAP_FILE"
           test "$(blindpay --version)" = "$(node -p "require('./package.json').version")"
+          test "$(snap connections blindpay | awk 'NR > 1 { print $1 }')" = network
           blindpay config set --api-key invalid --instance-id in_000000000000
-          test -f ~/snap/blindpay/common/blindpay/config.json
+          test "$(stat -c %a "$CONFIG")" = 600
           # Reaches the API: an invalid key must come back as unauthorized.
           (blindpay payouts list --json 2>&1 || true) | tee /dev/stderr | grep -q unauthorized
           blindpay config clear
-          test ! -f ~/snap/blindpay/common/blindpay/config.json
+          test ! -e "$CONFIG"
 
-      # This runs on every push to main, so skip a version the store already has.
-      - name: Check whether version is already in the Snap Store
-        if: github.event_name == 'push' && env.HAS_STORE_CREDENTIALS == 'true'
-        id: published
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snap-${{ matrix.runner }}
+          path: ${{ steps.snap.outputs.snap }}
+          if-no-files-found: error
+
+  # Installed snaps update themselves, so a release needs a person: the
+  # `snap-store` environment must have required reviewers and hold the secret.
+  # Off until the SNAP_PUBLISH repository variable is 'true'.
+  check-version:
+    if: github.event_name == 'push' && vars.SNAP_PUBLISH == 'true'
+    needs: snap
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - id: check
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          ARCH=$(dpkg --print-architecture)
-          FOUND=$(curl -s -H 'Snap-Device-Series: 16' 'https://api.snapcraft.io/v2/snaps/info/blindpay?fields=version' \
-            | jq --arg v "$VERSION" --arg a "$ARCH" 'any(."channel-map"[]?; .version == $v and .channel.architecture == $a)')
-          echo "value=$FOUND" >> "$GITHUB_OUTPUT"
+          NEW=$(curl -s -H 'Snap-Device-Series: 16' 'https://api.snapcraft.io/v2/snaps/info/blindpay?fields=version' \
+            | jq --arg v "$VERSION" 'any(."channel-map"[]?; .version == $v) | not')
+          echo "new=$NEW" >> "$GITHUB_OUTPUT"
 
-      - name: Publish to the Snap Store
-        if: steps.published.outputs.value == 'false'
-        uses: snapcore/action-publish@v1
+  # Runs no code from this repo, so nothing here but snapcraft sees the secret.
+  publish:
+    if: needs.check-version.outputs.new == 'true'
+    needs: check-version
+    runs-on: ubuntu-latest
+    environment: snap-store
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: snap-*
+          merge-multiple: true
+
+      - run: sudo snap install snapcraft --classic
+
+      - name: Upload to the Snap Store
         env:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
-        with:
-          snap: ${{ steps.snap.outputs.snap }}
-          release: stable
+        run: |
+          for file in *.snap; do
+            snapcraft upload "$file" --release=stable
+          done
