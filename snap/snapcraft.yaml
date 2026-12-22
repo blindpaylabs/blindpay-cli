@@ -1,0 +1,66 @@
+name: blindpay
+title: BlindPay CLI
+summary: Manage BlindPay payouts, payins and customers from the terminal
+description: |
+  The official command line tool for the BlindPay API.
+
+  BlindPay is a stablecoin API for global payments. Use this tool to create
+  customers, bank accounts, quotes, payouts, payins, virtual accounts and
+  webhook endpoints. Every command supports `--json`, so scripts and AI agents
+  can read the output.
+
+  It needs a BlindPay API key. It is not a crypto wallet: it holds no private
+  keys and no seed phrases.
+
+      blindpay config set --api-key <api-key> --instance-id <instance-id>
+      blindpay payouts list
+website: https://blindpay.com
+source-code: https://github.com/blindpaylabs/blindpay-cli
+issues: https://github.com/blindpaylabs/blindpay-cli/issues
+contact: https://blindpay.com/contact
+license: MIT
+adopt-info: cli
+base: core24
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  blindpay:
+    command: bin/node $SNAP/lib/index.js
+    plugs:
+      - network
+    environment:
+      # Not SNAP_USER_DATA: snapd copies it on every refresh, so old revisions
+      # would keep the API key after `blindpay config clear`.
+      XDG_CONFIG_HOME: $SNAP_USER_COMMON
+
+parts:
+  # dist/index.js bundles every dependency. Run `bun run build` first.
+  cli:
+    plugin: dump
+    source: dist
+    organize:
+      index.js: lib/index.js
+    override-pull: |
+      craftctl default
+      craftctl set version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$CRAFT_PROJECT_DIR/package.json")"
+
+  # Official build, pinned by checksum. The `node` snap lags security releases
+  # by weeks. When Node ships one, bump both URLs, both sums and the CLI version.
+  node:
+    plugin: dump
+    source:
+      - on amd64: https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz
+      - on arm64: https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz
+    source-checksum:
+      - on amd64: sha256/e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+      - on arm64: sha256/1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31
+    organize:
+      LICENSE: licenses/node/LICENSE
+    stage:
+      - bin/node
+      - licenses/node/LICENSE
