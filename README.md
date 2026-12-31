@@ -1,6 +1,6 @@
 <h1>BlindPay CLI <img src="https://github.com/user-attachments/assets/c42b121d-adf1-467c-88ce-6f5be1efa93c" align="right" width="102"/></h1>
 
-[![chat on Discord](https://img.shields.io/discord/856971667393609759.svg?logo=discord)](https://discord.gg/x7ap6Gkbe9)
+[Chat on Discord](https://discord.gg/x7ap6Gkbe9)
 [![twitter](https://img.shields.io/twitter/follow/blindpay?style=social)](https://twitter.com/intent/follow?screen_name=blindpay)
 [![npm version](https://img.shields.io/npm/v/@blindpay/cli)](https://www.npmjs.com/package/@blindpay/cli)
 
@@ -27,14 +27,14 @@ npx @blindpay/cli <command>
 Grab your API key and instance ID from the [BlindPay dashboard](https://app.blindpay.com) and run:
 
 ```bash
-blindpay config set --api-key sk_live_... --instance-id inst_...
+blindpay config set --api-key sk_live_... --instance-id in_...
 ```
 
 Alternatively, set environment variables:
 
 ```bash
 export BLINDPAY_API_KEY=sk_live_...
-export BLINDPAY_INSTANCE_ID=inst_...
+export BLINDPAY_INSTANCE_ID=in_...
 ```
 
 ## Commands
@@ -144,14 +144,6 @@ Requires `--customer-id` on every command.
 | `blindpay partner_fees list` | List partner fees |
 | `blindpay partner_fees create` | Create a partner fee |
 | `blindpay partner_fees delete <id>` | Delete a partner fee |
-
-### API Keys
-
-| Command | Description |
-|---|---|
-| `blindpay api_keys list` | List API keys |
-| `blindpay api_keys create` | Create an API key |
-| `blindpay api_keys delete <id>` | Delete an API key |
 
 ### Reference Data
 
