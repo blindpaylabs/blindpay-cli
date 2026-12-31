@@ -72,7 +72,7 @@ const program = new Command()
 
 program
   .name('blindpay')
-  .description('Blindpay CLI — manage customers, bank accounts, payouts, payins, and more from the terminal.')
+  .description('BlindPay CLI - manage customers, bank accounts, payouts, payins, and more from the terminal.')
   .version(CLI_VERSION)
   .addHelpText('after', `
 Examples:
@@ -87,7 +87,7 @@ Documentation: https://github.com/blindpaylabs/blindpay-cli`)
 const configCmd = program.command('config').description('Configure API credentials')
   .addHelpText('after', `
 Examples:
-  $ blindpay config set --api-key sk_live_... --instance-id inst_...
+  $ blindpay config set --api-key sk_live_... --instance-id in_...
   $ blindpay config set --base-url https://api.blindpay.com
   $ blindpay config get
   $ blindpay config clear
@@ -96,7 +96,7 @@ Examples:
 configCmd
   .command('set')
   .description('Set API key, instance ID, or base URL')
-  .option('--api-key <key>', 'API key (from Blindpay dashboard)')
+  .option('--api-key <key>', 'API key (from BlindPay dashboard)')
   .option('--instance-id <id>', 'Instance ID')
   .option('--base-url <url>', 'API base URL (default: https://api.blindpay.com)')
   .action((opts) => {
@@ -149,7 +149,7 @@ Examples:
   $ blindpay customers list --json
   $ blindpay customers get <id>
   $ blindpay customers create --email user@example.com --name "John Doe" --country US --kyc-type standard
-  $ blindpay customers create --type business --email biz@co.com --legal-name "Acme Inc" --kyc-type light
+  $ blindpay customers create --type business --email biz@co.com --legal-name "Acme Inc" --kyc-type standard
   $ blindpay customers update <id> --email new@example.com
   $ blindpay customers delete <id>
   $ blindpay customers rfi_get <id>
@@ -171,7 +171,7 @@ customers
   .command('create')
   .description('Create a new customer')
   .requiredOption('--email <email>', 'Customer email')
-  .requiredOption('--kyc-type <type>', 'KYC type (light, standard, enhanced)')
+  .requiredOption('--kyc-type <type>', 'KYC type (standard, enhanced)')
   .option('--type <type>', 'individual or business', 'individual')
   .option('--name <name>', 'Full name (individual); splits into first_name and last_name')
   .option('--first-name <name>', 'First name (individual)')
@@ -834,7 +834,7 @@ schema
 // ── Update ──────────────────────────────────────────────────────────────
 program
   .command('update')
-  .description('Update the Blindpay CLI to the latest version')
+  .description('Update the BlindPay CLI to the latest version')
   .action(() => {
     console.log()
     clack.log.message('To update the Blindpay CLI, run:')

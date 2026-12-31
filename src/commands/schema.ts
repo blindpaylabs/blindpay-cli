@@ -24,7 +24,7 @@ const schemas: ResourceSchema[] = [
     create: {
       fields: [
         { name: 'email', type: 'string', required: true, description: 'Customer email address' },
-        { name: 'kyc_type', type: 'string', required: true, description: 'KYC type', enum: ['light', 'standard', 'enhanced'] },
+        { name: 'kyc_type', type: 'string', required: true, description: 'KYC type', enum: ['standard', 'enhanced'] },
         { name: 'type', type: 'string', required: false, description: 'Customer type', default: 'individual', enum: ['individual', 'business'] },
         { name: 'name', type: 'string', required: false, description: 'Full name (individual); auto-splits into first_name and last_name' },
         { name: 'first_name', type: 'string', required: false, description: 'First name (individual)' },
@@ -154,15 +154,6 @@ const schemas: ResourceSchema[] = [
         { name: 'payin_flat_fee', type: 'number', required: false, description: 'Payin flat fee in dollars (e.g. 1.00)', default: '0' },
         { name: 'evm_wallet_address', type: 'string', required: false, description: 'EVM wallet address for fee collection' },
         { name: 'stellar_wallet_address', type: 'string', required: false, description: 'Stellar wallet address for fee collection' },
-      ],
-    },
-  },
-  {
-    resource: 'api_keys',
-    commands: ['list', 'create', 'delete'],
-    create: {
-      fields: [
-        { name: 'name', type: 'string', required: false, description: 'API key name', default: 'CLI API Key' },
       ],
     },
   },
